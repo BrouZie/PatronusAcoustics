@@ -236,8 +236,9 @@ foreach(APP ${APP_CANDIDATES})
         COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${APP}> ${APP}.bin
         COMMENT "Size and .bin for ${APP}")
 
-    add_custom_target(flash-${APP}
+	add_custom_target(flash-${APP}
         COMMAND openocd -f ${OPENOCD_INTERFACE} -f ${OPENOCD_TARGET}
+                -c "reset_config srst_only srst_nogate connect_assert_srst"
                 -c "program $<TARGET_FILE:${APP}> verify reset exit"
         DEPENDS ${APP}
         USES_TERMINAL

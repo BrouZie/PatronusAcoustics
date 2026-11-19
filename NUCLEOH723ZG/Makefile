@@ -26,7 +26,7 @@ TOOLCHAIN = cmake/gcc-arm-none-eabi.cmake
 
 JOBFLAG  = $(if $(JOBS),-j $(JOBS),)
 
-GDB        ?= $(shell command -v gf2 2>/dev/null || command -v arm-none-eabi-gdb 2>/deb/null)
+GDB        ?= $(shell command -v gf2 2>/dev/null || command -v arm-none-eabi-gdb 2>/dev/null)
 OPENOCD    ?= openocd
 OOCD_IFACE ?= interface/stlink.cfg
 OOCD_TGT   ?= target/stm32h7x.cfg
@@ -37,6 +37,10 @@ GDBINIT     = debug/gdbinit
 ELF         = $(BDIR)/$(APP).elf
 
 SHELL := /bin/bash
+
+MEL_GEN ?= src/dsp/gen_mel_fbank.c
+MEL_BIN ?= build/gen_mel_fbank
+MEL_OUT ?= src/dsp/standby_mel_fbank.h
 
 .DEFAULT_GOAL := build
 .PHONY: build all flash monitor sandbox configure \
@@ -64,6 +68,11 @@ all: $(BDIR)/build.ninja
 
 flash: $(BDIR)/build.ninja
 	cmake --build $(BDIR) --target flash-$(APP) $(JOBFLAG)
+
+mel-header:
+	mkdir -p $(dir $(MEL_BIN))
+	gcc -O0 -Wall -Wextra -o $(MEL_BIN) $(MEL_GEN) -lm
+	$(MEL_BIN) > $(MEL_OUT).tmp && mv $(MEL_OUT).tmp $(MEL_OUT)
 
 # ---------------------------------------------------------------------------
 # Debugging

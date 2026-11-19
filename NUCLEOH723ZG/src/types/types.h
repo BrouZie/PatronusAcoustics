@@ -22,6 +22,12 @@ typedef int16_t sample_t;
                                       int32_t:   INT32_MAX, \
                                       float32_t: 1.0f)
 
+typedef enum
+{
+    MIC_MODE_STANDBY,   // mic 0 only, others in standby
+    MIC_MODE_ACTIVE,    // all MIC_COUNT mics
+} MicMode;
+
 typedef struct
 {
     // WARN: This motherfucker is interleaved
@@ -32,6 +38,7 @@ typedef struct
 {
     AudioFrame* frame;
     uint32_t seq;
+	MicMode mode;
 } AudioFrameView;
 
 #endif // TYPES_H

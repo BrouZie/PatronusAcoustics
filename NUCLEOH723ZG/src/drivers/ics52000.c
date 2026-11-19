@@ -5,6 +5,7 @@
 
 #include "sai.h"
 #include "mpu.h"
+#include "types.h"
 
 #define ICS_SAI_HANDLE_1 hsai_BlockA1
 #define STARTUP_DISCARD_HALVES ((uint32_t)(0.300f * SAMPLE_RATE_HZ / AUDIO_SAMPLES) + 1)
@@ -24,12 +25,13 @@ _Static_assert(2 * sizeof(AudioFrame) <= 16384, "Audio buffer exceeds its DMA_BU
 
 global AudioFrame PPAudioFrame[2] DMA_BUF; // Ping-pong audio frame
 global volatile uint32_t Sequence;
+static volatile uint8_t half_ready = 0;
 
 static void _ws_pin_as_gpio(void)
 {
     GPIO_InitTypeDef g = { 0 };
 
-    g.Pin   = GPIO_PIN_6;
+    g.Pin   = GPIO_PIN_4;
     g.Mode  = GPIO_MODE_OUTPUT_PP;
     g.Pull  = GPIO_NOPULL;
     g.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
@@ -42,13 +44,18 @@ static void _ws_pin_as_sai(void)
 {
     GPIO_InitTypeDef g = { 0 };
 
-    g.Pin       = GPIO_PIN_6;
+    g.Pin       = GPIO_PIN_4;
     g.Mode      = GPIO_MODE_AF_PP;
     g.Pull      = GPIO_NOPULL;
     g.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
 	g.Alternate = GPIO_AF6_SAI1;
 
     HAL_GPIO_Init(GPIOE, &g);
+}
+
+void ics52000_set_mode(MicMode m, AudioFrameView* view)
+{
+	view->mode = m;
 }
 
 bool32 ics52000_init(void)
@@ -108,6 +115,7 @@ void HAL_SAI_RxHalfCpltCallback(SAI_HandleTypeDef* hsai)
 {
     if (hsai->Instance == SAI1_Block_A)
     {
+		half_ready = 1;
         ++Sequence;
     }
 }
@@ -116,6 +124,7 @@ void HAL_SAI_RxCpltCallback(SAI_HandleTypeDef* hsai)
 {
     if (hsai->Instance == SAI1_Block_A)
     {
+		half_ready = 2;
         ++Sequence;
     }
 }

@@ -2,6 +2,8 @@
 #define DSP_H
 
 #include "types.h"
+#include "mel_fbank.h"
+#include "standby_mel_fbank.h"
 
 // General DSP
 enum
@@ -33,6 +35,8 @@ enum
     // SRP_MAX_LAG and SRP_LAG_WINDOW from them.
     SRP_MAX_LAG    = 16,
     SRP_LAG_WINDOW = (2 * SRP_MAX_LAG + 2), // lags [-MAX_LAG, MAX_LAG + 1]
+
+	SRP_PWR_TO_MEAN_VALUES = 62 // NOTE: This is the same as log-mel frames, look maybe look at adjusting later
 };
 
 // Logmel
@@ -96,6 +100,9 @@ typedef struct
     float32_t   azimuth;
     float32_t   elevation;
     float32_t   power;
+	float32_t   mean;
+	float32_t   std;
+	float32_t   power_to_mean;
 } SRP_PHAT;
 
 // Logmel structs
@@ -104,13 +111,40 @@ typedef struct
     float32_t frame[NUM_MEL_BANDS];
 } Logmel;
 
+typedef struct
+{
+    float32_t sum[NUM_MEL_BANDS];
+	float32_t avg[NUM_MEL_BANDS];
+    uint32_t frame_count;
+} StandbyLogmelAverage;
+
+typedef struct
+{
+	uint32_t         bands;
+	const float32_t* weights;
+    const uint16_t*  start;
+    const uint16_t*  count;
+} MelTable;
+
+internal const MelTable ActiveMel = {
+    .start = MEL_START, .count = MEL_COUNT, .weights = MEL_WEIGHTS,
+    .bands = NUM_MEL_BANDS,
+};
+
+internal const MelTable StandbyMel = {
+    .start = STANDBY_MEL_START, .count = STANDBY_MEL_COUNT, .weights = STANDBY_MEL_WEIGHTS,
+    .bands = STANDBY_NUM_MEL_BANDS,
+};
+
 void dsp_init_spectrum(void);
-void dsp_compute_spectrum(const AudioFrame* frame, PrevAudioFrame* prev, FFT_Spectrum* spectra);
+void dsp_compute_spectrum(const AudioFrame* frame, PrevAudioFrame* prev, FFT_Spectrum* spec, uint32_t mics);
 
 void dsp_init_srp(const SRP_Grid* grid, const MicArray* pos, SRP_State* state);
 void dsp_compute_srp(const SRP_State* state, FFT_Spectrum* spec, SRP_PHAT* srp);
 void dsp_beamform_delay_sum(const FFT_Spectrum* spec, const MicArray* pos, float32_t az, float32_t el, float32_t* beamed_spec);
 
-void dsp_compute_logmel_frame(float32_t* scratch, const float32_t* spec, Logmel* mel_out);
+void dsp_compute_logmel_frame(float32_t* scratch, const float32_t* spec, MicMode mode, Logmel* mel_out);
+bool32 get_logmel_avg(Logmel* frame, uint32_t number_frames, StandbyLogmelAverage* avg);
+uint32_t bands_over_threshold(StandbyLogmelAverage* avg, float32_t threshold);
 
 #endif // DSP_H

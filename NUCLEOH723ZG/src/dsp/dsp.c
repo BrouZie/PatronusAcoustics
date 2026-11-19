@@ -1,6 +1,8 @@
 #include "dsp.h"
 
-#include "mel_fbank.h"
+#include "standby_mel_fbank.h"
+#include "types.h"
+#include <stdint.h>
 
 #define SRP_BETA 0.7f    // yields better results between 0.6 - 0.8 (source: trust me bro)
 #define SRP_EPS  1e-12f  // TODO: Make it relative to running magnitude scale
@@ -32,9 +34,9 @@ void dsp_init_spectrum(void)
     populate_hann();
 }
 
-void dsp_compute_spectrum(const AudioFrame* frame, PrevAudioFrame* prev, FFT_Spectrum* spec)
+void dsp_compute_spectrum(const AudioFrame* frame, PrevAudioFrame* prev, FFT_Spectrum* spec, uint32_t mics)
 {
-    for (uint32_t mic_idx = 0; mic_idx < MIC_COUNT; ++mic_idx)
+    for (uint32_t mic_idx = 0; mic_idx < mics; ++mic_idx)
     {
         for (uint32_t sample_idx = 0; sample_idx < AUDIO_SAMPLES; ++sample_idx)
         {
@@ -191,6 +193,9 @@ void dsp_compute_srp(const SRP_State* state, FFT_Spectrum* spec, SRP_PHAT* srp)
     // Argmaxing srp map
     uint32_t dir_idx = 0;
     arm_max_f32(srp->map, SRP_DIRECTIONS, &srp->power, &dir_idx);
+	arm_mean_f32(srp->map, SRP_DIRECTIONS, &srp->mean);
+	arm_std_f32(srp->map, SRP_DIRECTIONS, &srp->std);
+	srp->power_to_mean = (srp->power - srp->mean) / srp->std; 
     uint32_t az_idx = dir_idx / SRP_ELEVATION_STEPS;
     uint32_t el_idx = dir_idx % SRP_ELEVATION_STEPS;
 
@@ -238,23 +243,56 @@ internal void get_power_spectrum(const float32_t* spec, float32_t* power)
     arm_cmplx_mag_squared_f32((float32_t*)&spec[2], &power[1], AUDIO_SAMPLES - 1);
 }
 
-internal void apply_logmel(const float32_t* power, float32_t* mel_out)
+internal void apply_logmel(const float32_t* power, MicMode mode, float32_t* mel_out)
 {
-    const float32_t* w = MEL_WEIGHTS;
-    for (uint32_t m = 0; m < NUM_MEL_BANDS; ++m)
+    const MelTable* t = (mode == MIC_MODE_STANDBY) ? &StandbyMel : &ActiveMel;
+
+    const float* w = t->weights;
+    for (uint32_t m = 0; m < t->bands; ++m)
     {
         float32_t energy = 0.0f;
-        if (MEL_COUNT[m])
+        if (t->count[m])
         {
-            arm_dot_prod_f32((float32_t*)&power[MEL_START[m]], (float32_t*)w, MEL_COUNT[m], &energy);
+            arm_dot_prod_f32(&power[t->start[m]], w, t->count[m], &energy);
         }
-        w += MEL_COUNT[m];
+        w += t->count[m];
         mel_out[m] = 10.0f * log10f(energy + MEL_EPS);
     }
 }
 
-void dsp_compute_logmel_frame(float32_t* scratch, const float32_t* spec, Logmel* mel_out)
+void dsp_compute_logmel_frame(float32_t* scratch, const float32_t* spec, MicMode mode, Logmel* mel_out)
 {
     get_power_spectrum(spec, scratch);
-    apply_logmel(scratch, mel_out->frame);
+    apply_logmel(scratch, mode, mel_out->frame);
+}
+
+bool32 get_logmel_avg(Logmel* frame, uint32_t number_frames, StandbyLogmelAverage* avg)
+{	
+	for (uint32_t band = 0; band < STANDBY_NUM_MEL_BANDS; band++)
+	{
+		avg->sum[band] += frame->frame[band];
+	}
+	avg->frame_count++;
+
+	if (avg->frame_count < number_frames) return false; 
+
+	for (uint32_t band = 0; band < STANDBY_NUM_MEL_BANDS; band++)
+	{
+		avg->avg[band] = avg->sum[band] / number_frames;
+		avg->sum[band] = 0;
+	}
+	avg->frame_count = 0;
+
+	return true;
+}
+
+uint32_t bands_over_threshold(StandbyLogmelAverage* avg, float32_t threshold)
+{
+	uint32_t bands_over_threshold = 0;
+	for (uint32_t band = 0; band < STANDBY_NUM_MEL_BANDS; band++)
+	{
+		if (avg->avg[band] > threshold)
+			bands_over_threshold++;
+	}
+	return bands_over_threshold;
 }
