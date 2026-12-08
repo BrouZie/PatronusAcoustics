@@ -17,7 +17,7 @@
 APP     ?= usart_echo
 BUILD   ?= Debug
 PORT    ?= /dev/ttyACM0
-BAUD    ?= 4194304
+BAUD    ?= 4000000
 JOBS    ?=
 
 BDIR     = build/$(BUILD)

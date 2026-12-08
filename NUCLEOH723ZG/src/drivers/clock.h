@@ -1,6 +1,7 @@
 #ifndef CLOCK_H
 #define CLOCK_H
 
+#include "main.h"
 #include <types.h>
 
 void     clock_delay_ms(uint32_t delay);
@@ -21,5 +22,8 @@ void BENCHMARK_REPORT();
 // Drop `FRAME_TIMER_INIT` into the startup and `FRAME_TIMER_LAP` inside your main loop.
 void FRAME_TIMER_INIT(const char* name);
 void FRAME_TIMER_LAP();
+
+HAL_StatusTypeDef clock_to_pll_vos0(void);
+HAL_StatusTypeDef clock_to_hsi_vos3(void);
 
 #endif
