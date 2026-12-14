@@ -24,7 +24,8 @@ add_executable(x86
     simulation.c
     serialport.c
     # main.c
-    serialport-example.c
+    # serialport-example.c
+    frames-read-write.c
     ../src/dsp/dsp.c
 )
 

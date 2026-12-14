@@ -15,6 +15,7 @@ Run from the repo root with uv:
 
 import sys
 
+import time
 import signal
 import numpy as np
 import pyqtgraph as pg
@@ -107,14 +108,17 @@ def main():
     frame_bytes = fl_frame * 4
     freqs = np.arange(bins) * RATE / FFT
 
-    try:
-        port = serial.Serial(PORT, 115200, timeout=0)
-        port._set_special_baudrate(BAUD)
-    except serial.SerialException as e:
-        print(f"Could not open {PORT}: {e}")
-        print("Check that board is connected and config globals at the top of this file "
-              "(PORT, BAUD, RATE, FFT, MICS) match your setup and the flashed audio_config.h.")
-        sys.exit(1)
+    while True:
+        try:
+            port = serial.Serial(PORT, 115200, timeout=0)
+            port._set_special_baudrate(BAUD)
+            break
+        except serial.SerialException as e:
+            time.sleep(0.2)
+            print(f"Could not open {PORT}: {e}")
+            print("Check that board is connected and config globals at the top of this file "
+                  "(PORT, BAUD, RATE, FFT, MICS) match your setup and the flashed audio_config.h.")
+            # sys.exit(1)
 
     buf = bytearray()
     idle_ticks = 0

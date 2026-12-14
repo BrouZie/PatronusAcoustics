@@ -34,11 +34,11 @@ typedef struct
 } PtySymlink;
 
 SerialPort serial_open (const char* path, int baud);
-ssize_t    serial_write(SerialPort* port, void* data, size_t len);
+ssize_t    serial_write(SerialPort* port, void* data, size_t size);
 void       serial_close(SerialPort* port);
 
 PtySymlink pty_link_open (const char* link_path);
-ssize_t    pty_link_write(PtySymlink* pty, void* data, size_t len);
+ssize_t    pty_link_write(PtySymlink* pty, void* data, size_t size);
 void       pty_link_close(PtySymlink* pty);
 
 /*

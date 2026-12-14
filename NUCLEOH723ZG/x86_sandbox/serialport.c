@@ -183,29 +183,29 @@ PtySymlink pty_link_open(const char* link_path)
     return pty;
 }
 
-ssize_t pty_link_write(PtySymlink* pty, void* data, size_t len)
+ssize_t pty_link_write(PtySymlink* pty, void* data, size_t size)
 {
     if (pty->master.state == CLOSED)
     {
         return 0;
     } 
-    ssize_t n = write(pty->master.fd, data, len);
+    ssize_t n = write(pty->master.fd, data, size);
     if (n < 0 && errno == EAGAIN)
     {
         ioctl(pty->slave.fd, TCFLSH, TCIFLUSH); // discard backlog, nobody reading from slave
-        n = write(pty->master.fd, data, len);
+        n = write(pty->master.fd, data, size);
         return n;
     }
     return n;
 }
 
-ssize_t serial_write(SerialPort* port, void* data, size_t len)
+ssize_t serial_write(SerialPort* port, void* data, size_t size)
 {
     if (port->state == CLOSED)
     {
         return 0;
     } 
-    ssize_t n = write(port->fd, data, len);
+    ssize_t n = write(port->fd, data, size);
     if (n < 0)
     {
         serial_close(port);

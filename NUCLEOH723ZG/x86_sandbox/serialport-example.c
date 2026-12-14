@@ -50,6 +50,7 @@ int main()
         {
             // try to open again!
             port = serial_open(STM32_PATH, BAUD_RATE);
+            continue;
         }
 
         dsp_compute_spectrum(&packet.frame, &spec);
