@@ -57,7 +57,6 @@ void       pty_link_close(PtySymlink* pty);
    OUT PARAMETER:
     packet: contains the latest packet, given the function returned `true`
 */
-// TODO(sok): Add magic from global header elns.
-bool32 read_latest_packet(SerialPort* p, Full_Packet* packet);
+bool32 serial_read_from_magic(SerialPort* p, const char* magic, void* buf, size_t size);
 
 #endif // SERIALPORT_H

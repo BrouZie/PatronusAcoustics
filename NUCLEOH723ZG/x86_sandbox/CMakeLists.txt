@@ -26,6 +26,7 @@ add_executable(x86
     # main.c
     # serialport-example.c
     frames-read-write.c
+    shmem.c
     ../src/dsp/dsp.c
 )
 

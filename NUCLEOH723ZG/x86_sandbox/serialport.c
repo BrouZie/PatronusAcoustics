@@ -71,7 +71,7 @@ SerialPort serial_open(const char* path, int baud)
     return port;
 }
 
-bool32 read_latest_packet(SerialPort* p, Full_Packet* packet)
+bool32 serial_read_from_magic(SerialPort* p, const char* magic, void* buf, size_t size)
 {
     if (p->state == CLOSED)
     {
@@ -95,15 +95,15 @@ bool32 read_latest_packet(SerialPort* p, Full_Packet* packet)
                                            ((uint32_t)p->reader.buf[offset + 2] << 16) |
                                            ((uint32_t)p->reader.buf[offset + 1] <<  8) |
                                             (uint32_t)p->reader.buf[offset + 0];
-                if (magic_candidate == MAGIC)
+                if (magic_candidate == magic)
                 {
-                    if (p->reader.len - offset < sizeof(Full_Packet))
+                    if (p->reader.len - offset < size)
                     {
                         break; // wait for more
                     }
                     // consume and update offset
-                    memcpy(packet, &p->reader.buf[offset], sizeof(Full_Packet));
-                    offset += sizeof(Full_Packet);
+                    memcpy(buf, &p->reader.buf[offset], size);
+                    offset += size;
                     packet_found = true;
                 }
                 else

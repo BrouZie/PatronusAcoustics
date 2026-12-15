@@ -1,4 +1,6 @@
 #include "serialport.h"
+#include "shmem.h"
+
 #include <stdint.h>
 #define DR_WAV_IMPLEMENTATION
 #include "dr_wav.h"
@@ -7,22 +9,28 @@
 #include <stdlib.h>
 
 #define WAV_FPATH "assets/i16_droneyt-38s.wav"
-#define PORT_PATH "/dev/ttyACM0"
-#define PTY_PATH  "/tmp/ttySIM0"
+
+/// IPC SHARED MEMORY
+#define SHM_NAME       "/patronus_mem"
+#define SEM_FULL_NAME  "/patronus_full"
+#define SEM_EMPTY_NAME "/patronus_empty"
+
+#define SHMAP_SIZE sizeof(Full_Packet)
 
 #define BAUD 4194304
 #define FRAME_COUNT 1200 // 31.25ms * frames -> x seconds
 
-Full_Packet  Packet;
-AudioFrame FramesWrite[FRAME_COUNT];
+Full_Packet Packet;
+AudioFrame  FramesWrite[FRAME_COUNT];
 
-void write_frames_to_disk(void);
+// TODO: BAAAAD! Fix!
+size_t write_frames_to_disk(char* port_path, char* wav_path, char* magic, int baud, int frames, void* packet, size_t size, size_t sample_count);
 
 int main(void)
 {
-    // write_frames_to_disk();
+    // write_frames_to_disk("/dev/ttyACM0", WAV_FPATH, "0xDEADBEA7", BAUD, FRAME_COUNT, &Packet, sizeof(Packet), AUDIO_SAMPLES);
 
-    PtySymlink pty = pty_link_open(PTY_PATH);
+    // PtySymlink pty = pty_link_open(PTY_PATH);
 
     // ------------------ Read Start --------------------- //
     drwav wav_read;
@@ -49,10 +57,21 @@ int main(void)
     // ------------------ DSP Sim & Send --------------------- //
     dsp_init_spectrum();
 
+    Shmem shm = {};
+    if (!shmem_init(&shm, SHMEM_PRODUCER, SHM_NAME, SEM_FULL_NAME, SEM_EMPTY_NAME, sizeof(Packet)))
+    {
+        return 1;
+    }
+
     for (size_t i = 0; i < FRAME_COUNT; ++i)
     {
         dsp_compute_spectrum(view.frame, &spec);
-        pty_link_write(&pty, spec.bins[0], sizeof(spec.bins[0]));
+
+        Packet.magic = 0x50415452;
+        Packet.seq   = (uint32_t)view.seq;
+        memcpy(&Packet.frame, view.frame, sizeof(Packet.frame));
+
+        shmem_wait_write(&shm, &Packet, sizeof(Packet));
 
         ++view.seq;
         ++view.frame;
@@ -63,27 +82,35 @@ int main(void)
         usleep(microseconds);
     }
 
-    pty_link_close(&pty);
+    shmem_free(&shm);
     printf("Finished!\n");
 
     return 0;
 }
 
-void write_frames_to_disk(void)
+// TODO: CONSIDER NOT COUPLING SERIALPORT WITH THIS SHIT MAYBE? - yea think so, this is too messy
+size_t write_frames_to_disk(char* port_path, char* wav_path, char* magic, int baud, int frames, void* packet, size_t size, size_t sample_count)
 {
-    SerialPort port = serial_open(PORT_PATH, BAUD);
+    sample_t* tmp_buf = (sample_t*)malloc(frames * size);
 
-    for (size_t i = 0; i < FRAME_COUNT; ++i)
+    SerialPort port = serial_open(port_path, baud);
+    if (port.state != OPEN)
     {
-        if (!read_latest_packet(&port, &Packet))
+        return 0;
+    }
+
+    for (size_t i = 0; i < frames; ++i)
+    {
+        if (!serial_read_from_magic(&port, magic, packet, size));
         {
-            fprintf(stderr, "[ERROR]: reading from port <%s>\n", PORT_PATH);
+            fprintf(stderr, "[ERROR]: reading from port <%s>\n", port_path);
+            return 0;
         }
         // will this work?
-        memcpy(&FramesWrite[i], Packet.frame.pcm, sizeof(Packet.frame.pcm));
+        memcpy(&tmp_buf[i], packet, size);
         if (i % 10 == 0)
         {
-            printf("sampled: %ld/%d\n", i, FRAME_COUNT);
+            printf("sampled: %ld/%d\n", i, frames);
         }
     }
     serial_close(&port);
@@ -98,15 +125,20 @@ void write_frames_to_disk(void)
         .bitsPerSample = 16, // i16
     };
 
-    if (!drwav_init_file_write(&wav_write, WAV_FPATH, &format, NULL))
+    if (!drwav_init_file_write(&wav_write, wav_path, &format, NULL))
     {
-        fprintf(stderr, "[ERROR]: opening file to write wav <%s>\n", WAV_FPATH);
+        fprintf(stderr, "[ERROR]: opening file to write wav <%s>\n", wav_path);
+        return 0;
     }
-    drwav_uint64 samples_written = drwav_write_pcm_frames(&wav_write, (drwav_uint64)(AUDIO_SAMPLES * FRAME_COUNT), FramesWrite);
+    drwav_uint64 samples_written = drwav_write_pcm_frames(&wav_write, (drwav_uint64)(sample_count * frames), FramesWrite);
     if (!samples_written)
     {
-        fprintf(stderr, "[ERROR]: writing wav to <%s>\n", WAV_FPATH);
+        fprintf(stderr, "[ERROR]: writing wav to <%s>\n", wav_path);
+        return 0;
     }
-    printf("written %lld frames\n", samples_written / AUDIO_SAMPLES);
+
+    free(tmp_buf);
     drwav_uninit(&wav_write);
+
+    return samples_written;
 }
