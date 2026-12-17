@@ -57,6 +57,8 @@ void       pty_link_close(PtySymlink* pty);
    OUT PARAMETER:
     packet: contains the latest packet, given the function returned `true`
 */
-bool32 serial_read_from_magic(SerialPort* p, const char* magic, void* buf, size_t size);
+// TODO(sok): consider adding behaviour for when we are "stuck" -> i.e. magic never matches
+bool32 serial_read_from_magic(SerialPort* p, uint32_t magic, void* buf, size_t size);
+size_t serial_read_n_packets(SerialPort* p, size_t count, uint32_t magic, void* buf, size_t size);
 
 #endif // SERIALPORT_H

@@ -71,7 +71,7 @@ SerialPort serial_open(const char* path, int baud)
     return port;
 }
 
-bool32 serial_read_from_magic(SerialPort* p, const char* magic, void* buf, size_t size)
+bool32 serial_read_from_magic(SerialPort* p, uint32_t magic, void* buf, size_t size)
 {
     if (p->state == CLOSED)
     {
@@ -142,6 +142,28 @@ bool32 serial_read_from_magic(SerialPort* p, const char* magic, void* buf, size_
             return false;
         }
     }
+}
+
+size_t serial_read_n_packets(SerialPort* p, size_t count, uint32_t magic, void* buf, size_t size)
+{
+    uint8_t* ppacket = buf;
+
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (!serial_read_from_magic(p, magic, ppacket, size))
+        {
+            fprintf(stderr, "[ERROR]: failed to read packet %zu of %zu\n", i + 1, count);
+            return 0;
+        }
+        ppacket += size;
+
+        if ((i + 1) % 100 == 0)
+        {
+            printf("[MESSAGE]: extracted %zu of %zu packets\n", i + 1, count);
+        }
+    }
+
+    return count;
 }
 
 PtySymlink pty_link_open(const char* link_path)

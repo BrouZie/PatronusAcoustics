@@ -43,7 +43,7 @@ int main()
     {
         if (port.state == OPEN)
         {
-            if (!serial_read_from_magic(&port, "0xDEADBEA7", &packet, sizeof(packet))) continue;
+            if (!serial_read_from_magic(&port, 0xDEADBEA7, &packet, sizeof(packet))) continue;
             // printf("magic: %x, seq: %d\n", packet.magic, packet.seq);
         }
         else
