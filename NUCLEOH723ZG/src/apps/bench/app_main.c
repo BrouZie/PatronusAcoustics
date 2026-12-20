@@ -17,7 +17,7 @@ typedef struct PACKED
 #ifdef X86_DEBUG
     int16_t   pcm[MIC_COUNT][AUDIO_SAMPLES];
 #endif
-    float32_t mel[NUM_MEL_BANDS];
+    float32_t mel[LM_BAND_COUNT];
     float32_t azimuth;
     float32_t elevation;
     uint32_t  seq;

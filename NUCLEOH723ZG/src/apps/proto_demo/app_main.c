@@ -34,7 +34,7 @@ typedef struct
 typedef struct PACKED
 {
     PacketHeader header;
-    uint8_t      cells[NUM_MEL_BANDS];
+    uint8_t      cells[LM_BAND_COUNT];
 } QuantizedPacket;
 
 /* Maps a float32 dB value to the 0–255 uint8_t range, with rounding and clamp*/
@@ -117,7 +117,7 @@ void app_main(void)
                 .elevation = Srp.elevation
             };
             Packet.header = header;
-            for (uint32_t b = 0; b < NUM_MEL_BANDS; b++)
+            for (uint32_t b = 0; b < LM_BAND_COUNT; b++)
             {
                 Packet.cells[b] = quantize_db(Mel.frame[b]);
             }

@@ -11,9 +11,9 @@
 
 enum
 {
-    // NOTE: We are deliberately throwing away information by setting
-    // datasize to 16 bits (ICS52000 provides 24 bits but we only use 16)
-    SAI_DATASIZE     = SAI_DATASIZE_16,
+    // NOTE: SAI is set up to support both int16_t and int32_t.
+    // Change the typedef of sample_t in types.h
+    SAI_DATASIZE     = (sizeof(sample_t) == 2) ? SAI_DATASIZE_16 : SAI_DATASIZE_32,
     SAI_SLOT_SIZE    = 32,
     SAI_SLOT_COUNT   = (MIC_COUNT <= 2 ? 2 : MIC_COUNT <= 4 ? 4 : MIC_COUNT <= 8 ? 8 : 16),
     SAI_ACTIVE_SLOTS = (1 << MIC_COUNT) - 1,
@@ -65,6 +65,19 @@ bool32 ics52000_init(void)
     if (HAL_SAI_Init(&ICS_SAI_HANDLE_1) != HAL_OK)
     {
         Error_Handler();
+    }
+
+    // Reconfigure DMA (if sample_t is of int32_t - i.e. not int16_t)
+    DMA_HandleTypeDef* hdma = ICS_SAI_HANDLE_1.hdmarx;
+    if (sizeof(sample_t) == 4)
+    {
+        HAL_DMA_DeInit(hdma);
+        hdma->Init.PeriphDataAlignment = DMA_PDATAALIGN_WORD;
+        hdma->Init.MemDataAlignment    = DMA_MDATAALIGN_WORD;
+        if (HAL_DMA_Init(hdma) != HAL_OK)
+        {
+            Error_Handler();
+        }
     }
 
 	_ws_pin_as_gpio(); // PE4 driven low

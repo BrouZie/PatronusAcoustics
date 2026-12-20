@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 
 #define PORT_PATH "/dev/ttyACM0"
 #define BAUD 4194304
@@ -23,9 +24,16 @@
 #define PACK_COUNT 100 // 31.25ms * frames -> x seconds
 
 Full_Packet Packets[PACK_COUNT];
+bool32 Quit = false;
 
-bool32 packet_extr_audio(const Full_Packet* packet, size_t count, sample_t* audio_buf, size_t size);
-size_t wav_write_i16(const char* path, void* buf, size_t size, int channels);
+size_t wav_write_i16(const char* path, int16_t* buf, size_t size, int channels);
+size_t wav_write_i32(const char* path, int32_t* buf, size_t size, int channels);
+
+void signal_handler(int signum)
+{
+    (void)signum;
+    Quit = true;
+}
 
 int main(void)
 {
@@ -36,17 +44,11 @@ int main(void)
         sleep(2);
     }
 
-    // // ---------------- Port-Read & Extract ------------------- //
-    // size_t num_packets = serial_read_n_packets(&port, PACK_COUNT, 0xDEADBEA7, Packets, sizeof(Packets[0]));
-    // if (!num_packets) return 1;
-    // serial_close(&port);
-    // sample_t contiguous_samples[AUDIO_SAMPLES * MIC_COUNT * PACK_COUNT];
-    // if (!packet_extr_audio(Packets, PACK_COUNT, contiguous_samples, sizeof(contiguous_samples)))
+    // // ------------------ Stream to Disk ---------------------- //
+    // while (true)
     // {
-    //     printf("coulnd't extract, ur mama too fat\n");
+    //     ;
     // }
-    // size_t num_disk_frames = wav_write_i16("clicky-shit.wav", contiguous_samples, sizeof(contiguous_samples), 1);
-    // printf("written %zu frames\n", num_disk_frames);
 
     // // ------------------ Disk-Read Start --------------------- //
     // drwav wav_read;
@@ -96,19 +98,28 @@ int main(void)
     // printf("Finished!\n");
 
     // -------------------- STREAM ALONG ------------------- //
+    struct sigaction sa = {};
+    sa.sa_handler = signal_handler;
+    sigemptyset(&sa.sa_mask);
+
+    if (sigaction(SIGINT, &sa, NULL) == -1)
+    {
+        perror("sigaction");
+        return 1;
+    }
+
     Shmem shm = {};
     if (!shmem_init(&shm, SHMEM_PRODUCER, SHM_NAME, SEM_FULL_NAME, SEM_EMPTY_NAME, sizeof(Full_Packet)))
     {
         return 1;
     }
-    dsp_init_spectrum();
-    while (1)
+    // dsp_init_spectrum();
+    while (!Quit)
     {
-        if (!serial_read_from_magic(&port, 0xDEADBEA7, Packets, sizeof(Full_Packet)))
+        if (!serial_read_from_magic(&port, MAGIC, Packets, sizeof(Full_Packet)))
         {
             continue;
         }
-        // TODO(sok): Add siginthandler (sigaction_t - something). Make sure SA_RESTART is turned off
         shmem_wait_write(&shm, Packets, sizeof(Full_Packet));
     }
 
@@ -118,25 +129,12 @@ int main(void)
     return 0;
 }
 
-bool32 packet_extr_audio(const Full_Packet* packet, size_t count, sample_t* audio_buf, size_t size)
-{
-    if (size < (sizeof(AudioFrame) * count)) return false;
-
-    for (size_t i = 0; i < count; ++i)
-    {
-        sample_t* block = &audio_buf[i * AUDIO_SAMPLES * MIC_COUNT];
-        for (uint32_t sample_idx = 0; sample_idx < AUDIO_SAMPLES; ++sample_idx)
-        {
-            for (uint32_t mic_idx = 0; mic_idx < MIC_COUNT; ++mic_idx)
-            {
-                block[sample_idx * MIC_COUNT + mic_idx] = packet[i].frame.pcm[sample_idx][mic_idx];
-            }
-        }
-    }
-    return true;
-}
-
-size_t wav_write_i16(const char* path, void* buf, size_t size, int channels)
+// TODO(sok): Changes we need for this function:
+// - [ ] Just delete the whole shit maybe?
+// - [ ] Support streaming of frames
+// - [ ] Move file init and deinit someplace else (shouldn't happen per call)
+// - [ ] Funcptr to provide audio frames? Some sort of callback (which in our case would be `serial_read_from_magic` or something)
+size_t wav_write_i16(const char* path, int16_t* buf, size_t size, int channels)
 {
     drwav wav_write = {};
     drwav_data_format format = {
@@ -155,6 +153,36 @@ size_t wav_write_i16(const char* path, void* buf, size_t size, int channels)
 
     if (channels == 0) return 0;
     drwav_uint64 framesToWrite = (size / sizeof(int16_t)) / channels; // amount of samples each microphone (in int16_t)
+    drwav_uint64 samples_written = drwav_write_pcm_frames(&wav_write, framesToWrite, buf);
+    if (!samples_written)
+    {
+        fprintf(stderr, "[ERROR]: writing wav to <%s>\n", path);
+        return 0;
+    }
+    drwav_uninit(&wav_write);
+
+    return samples_written;
+}
+
+size_t wav_write_i32(const char* path, int32_t* buf, size_t size, int channels)
+{
+    drwav wav_write = {};
+    drwav_data_format format = {
+        .container     = drwav_container_riff,
+        .format        = DR_WAVE_FORMAT_PCM, // i16 or i32
+        .channels      = channels,
+        .sampleRate    = 16000,
+        .bitsPerSample = 32, // i32
+    };
+
+    if (!drwav_init_file_write(&wav_write, path, &format, NULL))
+    {
+        fprintf(stderr, "[ERROR]: opening file to write wav <%s>\n", path);
+        return 0;
+    }
+
+    if (channels == 0) return 0;
+    drwav_uint64 framesToWrite = (size / sizeof(int32_t)) / channels; // amount of samples each microphone (in int16_t)
     drwav_uint64 samples_written = drwav_write_pcm_frames(&wav_write, framesToWrite, buf);
     if (!samples_written)
     {

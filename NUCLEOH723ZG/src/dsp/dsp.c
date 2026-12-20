@@ -241,7 +241,7 @@ internal void get_power_spectrum(const float32_t* spec, float32_t* power)
 internal void apply_logmel(const float32_t* power, float32_t* mel_out)
 {
     const float32_t* w = MEL_WEIGHTS;
-    for (uint32_t m = 0; m < NUM_MEL_BANDS; ++m)
+    for (uint32_t m = 0; m < LM_BAND_COUNT; ++m)
     {
         float32_t energy = 0.0f;
         if (MEL_COUNT[m])

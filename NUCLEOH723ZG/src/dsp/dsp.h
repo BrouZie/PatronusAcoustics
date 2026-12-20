@@ -38,9 +38,9 @@ enum
 // Logmel
 enum
 {
-    NUM_MEL_BANDS = 128,
-    MIN_FREQUENCY = 100,
-    MAX_FREQUENCY = 8000,
+    LM_BAND_COUNT = MEL_BAND_COUNT,
+    LM_MIN_FREQUENCY = 100,
+    LM_MAX_FREQUENCY = 8000,
 };
 
 // Structs for FFT spectrum and general DSP
@@ -99,7 +99,7 @@ typedef struct
 // Logmel structs
 typedef struct
 {
-    float32_t frame[NUM_MEL_BANDS];
+    float32_t frame[LM_BAND_COUNT];
 } Logmel;
 
 void dsp_init_spectrum(void);

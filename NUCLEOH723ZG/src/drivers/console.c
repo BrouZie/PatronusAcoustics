@@ -1,5 +1,6 @@
 #include "console.h"
 
+#include "packet.h"
 #include "linker.h"
 #include "usart.h"
 
@@ -10,10 +11,12 @@
 
 enum
 {
-    // NOTE: Maximum tx buffer-size is set to the size of Full_Packet (API-example)
+    // NOTE: Maximum tx buffer-size is set to the size of Full_Packet * 2 (API-example)
     // with pcm[NUM_MICS][AUDIO_SAMPLES] accounted for. You'll never realistically need more.
-    TX_MAX_SIZE = (MIC_COUNT * AUDIO_SAMPLES * 2) + (128 * 4) + 16
+    TX_MAX_SIZE = sizeof(Full_Packet) * 2,
 };
+
+_Static_assert(sizeof(Full_Packet) <= TX_MAX_SIZE);
 
 global uint8_t         TxBuf[TX_MAX_SIZE] RAM1;
 global char            StdoutBuf[128]     RAM1; // Buffer for printf

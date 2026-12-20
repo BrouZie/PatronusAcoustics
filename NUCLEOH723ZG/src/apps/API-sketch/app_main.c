@@ -44,12 +44,12 @@ global const MicArray MicPositions = { {
 
 void pack_full(const SRP_PHAT* srp, const Logmel* mel, Full_Packet* packet)
 {
-    packet->magic     = 0xDEADBEA7;
+    packet->magic     = MAGIC;
     packet->seq       = View.seq;
 #ifdef X86_DEBUG
     packet->frame = *View.frame;
 #endif
-    memcpy(packet->mel, mel, sizeof(*mel));
+    memcpy(packet->mel, mel->frame, sizeof(packet->mel));
     packet->azimuth   = srp->azimuth;
     packet->elevation = srp->elevation;
 }
