@@ -23,11 +23,12 @@
 
 #define PACK_COUNT 100 // 31.25ms * frames -> x seconds
 
-Full_Packet Packets[PACK_COUNT];
+Full_Packet Packet;
 bool32 Quit = false;
 
 size_t wav_write_i16(const char* path, int16_t* buf, size_t size, int channels);
 size_t wav_write_i32(const char* path, int32_t* buf, size_t size, int channels);
+size_t wav_stream_packet_to_disk(const char* path, SerialPort* port, Full_Packet* packet, float seconds);
 
 void signal_handler(int signum)
 {
@@ -44,11 +45,57 @@ int main(void)
         sleep(2);
     }
 
-    // // ------------------ Stream to Disk ---------------------- //
-    // while (true)
+    // TODO(sok):
+    // - [ ] What should "size" be and where/how should it be defined
+    // - [ ] Callback function and/or astract "Packet" away?
+    // - [ ] Error handling (interrupts etc.)
+    // - [ ] Verify correctness
+    wav_stream_packet_to_disk("STREAM-TEST.wav", &port, &Packet, 10.0f);
+    serial_close(&port);
+
+    // struct sigaction sa = {};
+    // sa.sa_handler = signal_handler;
+    // sigemptyset(&sa.sa_mask);
+    //
+    // if (sigaction(SIGINT, &sa, NULL) == -1)
     // {
-    //     ;
+    //     perror("sigaction");
+    //     return 1;
     // }
+    //
+    // // // ------------------ Stream to Disk ---------------------- //
+    // const char* path = "stream-test.wav";
+    //
+    // drwav wav_write = {};
+    // drwav_data_format format = {
+    //     .container     = drwav_container_riff,
+    //     .format        = DR_WAVE_FORMAT_PCM, // i16 or i32
+    //     .channels      = MIC_COUNT,
+    //     .sampleRate    = SAMPLE_RATE_HZ,
+    //     .bitsPerSample = sizeof(sample_t) * 8, // 16 or 32 bits
+    // };
+    // if (!drwav_init_file_write(&wav_write, path, &format, NULL))
+    // {
+    //     fprintf(stderr, "[ERROR]: opening file to write wav <%s>\n", path);
+    //     return 0;
+    // }
+    // drwav_uint64 framesToWrite = (sizeof(Packet.frame.pcm) / sizeof(sample_t)) / MIC_COUNT; // amount of samples each microphone (in int16_t)
+    //
+    // while (!Quit)
+    // {
+    //     if (!serial_read_from_magic(&port, MAGIC, &Packet, sizeof(Packet)))
+    //     {
+    //         continue;
+    //     }
+    //     drwav_uint64 samples_written = drwav_write_pcm_frames(&wav_write, framesToWrite, Packet.frame.pcm);
+    //     printf("samples_written: %lld\n", samples_written);
+    //     if (!samples_written)
+    //     {
+    //         fprintf(stderr, "[ERROR]: writing wav to <%s>\n", path);
+    //         return 1;
+    //     }
+    // }
+    // drwav_uninit(&wav_write);
 
     // // ------------------ Disk-Read Start --------------------- //
     // drwav wav_read;
@@ -97,36 +144,71 @@ int main(void)
     // shmem_free(&shm);
     // printf("Finished!\n");
 
-    // -------------------- STREAM ALONG ------------------- //
-    struct sigaction sa = {};
-    sa.sa_handler = signal_handler;
-    sigemptyset(&sa.sa_mask);
+    // // -------------------- STREAM ALONG ------------------- //
+    // Shmem shm = {};
+    // if (!shmem_init(&shm, SHMEM_PRODUCER, SHM_NAME, SEM_FULL_NAME, SEM_EMPTY_NAME, sizeof(Full_Packet)))
+    // {
+    //     return 1;
+    // }
+    // // dsp_init_spectrum();
+    // while (!Quit)
+    // {
+    //     if (!serial_read_from_magic(&port, MAGIC, &Packet, sizeof(Full_Packet)))
+    //     {
+    //         continue;
+    //     }
+    //     shmem_wait_write(&shm, &Packet, sizeof(Full_Packet));
+    // }
+    //
+    // shmem_free(&shm);
+    // printf("Finished!\n");
 
-    if (sigaction(SIGINT, &sa, NULL) == -1)
+    return 0;
+}
+
+size_t wav_stream_packet_to_disk(const char* path, SerialPort* port, Full_Packet* packet, float seconds)
+{
+    // ~18 hours with base settings and one mic
+    size_t size = sizeof(packet->frame.pcm);
+    uint32_t max_wav_size = 1u << 31; // 2GiB
+    uint64_t samples_in_frame = (size / sizeof(sample_t)) / MIC_COUNT; // AUDIO_SAMPLES
+    uint64_t num_packets = (seconds * SAMPLE_RATE_HZ) / samples_in_frame;
+    size_t total_size = size * num_packets * MIC_COUNT;
+    if (total_size > max_wav_size)
     {
-        perror("sigaction");
-        return 1;
+        fprintf(stderr, "[ERROR]: %.2fs cost %zu MB. Max capacity is %u MB!\n", seconds, total_size/1000000, max_wav_size/1000000);
+        return 0;
     }
 
-    Shmem shm = {};
-    if (!shmem_init(&shm, SHMEM_PRODUCER, SHM_NAME, SEM_FULL_NAME, SEM_EMPTY_NAME, sizeof(Full_Packet)))
+    drwav wav_write = {};
+    drwav_data_format format = {
+        .container     = drwav_container_riff,
+        .format        = DR_WAVE_FORMAT_PCM, // i16 or i32
+        .channels      = MIC_COUNT,
+        .sampleRate    = SAMPLE_RATE_HZ,
+        .bitsPerSample = sizeof(sample_t) * 8, // 16 or 32 bits
+    };
+    if (!drwav_init_file_write(&wav_write, path, &format, NULL))
     {
-        return 1;
+        fprintf(stderr, "[ERROR]: opening file to write wav <%s>\n", path);
+        return 0;
     }
-    // dsp_init_spectrum();
-    while (!Quit)
+    while (num_packets > 0)
     {
-        if (!serial_read_from_magic(&port, MAGIC, Packets, sizeof(Full_Packet)))
+        if (!serial_read_from_magic(port, MAGIC, packet, size))
         {
             continue;
         }
-        shmem_wait_write(&shm, Packets, sizeof(Full_Packet));
+        drwav_uint64 pcm_frames_written = drwav_write_pcm_frames(&wav_write, samples_in_frame, packet->frame.pcm);
+        printf("pcm_frames_written: %lu\n", pcm_frames_written);
+        if (!pcm_frames_written)
+        {
+            fprintf(stderr, "[ERROR]: writing wav to <%s>\t %u packets left!\n", path, num_packets);
+            return num_packets;
+        }
+        --num_packets;
     }
-
-    shmem_free(&shm);
-    printf("Finished!\n");
-
-    return 0;
+    drwav_uninit(&wav_write);
 }
 
 // TODO(sok): Changes we need for this function:
